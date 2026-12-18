@@ -4,7 +4,8 @@
 
 > **Note: large file.** `data/qra_osm_fine10.bin` is **52 MB** (the DXCC entities; the CQ and ITU files are 3.6 and
 > 2.5 MB). Cloning the repository downloads it. The readers never load it whole: they read its index once and then
-> only the small compressed pieces they need (in the browser with HTTP Range requests, so a lookup downloads a few KB).
+> only the small compressed pieces they need (in the browser with HTTP Range requests: the demo page loads about
+> 2 MB at start, the index included, and then a few KB per new place).
 
 For a 2-, 4-, 6-, 8- or 10-character Maidenhead locator: the DXCC entities, CQ zones and ITU zones it overlaps (one
 each inside an area, several on a border). This is the 10-character companion of

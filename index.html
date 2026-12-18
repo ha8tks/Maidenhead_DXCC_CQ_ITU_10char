@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maidenhead locator (2-10 characters) → DXCC, CQ zone, ITU zone</title>
+<style>
+  :root { --bg: #f4f7fb; --card: #fff; --item: #f8fafc; --border: #d9e2ee; --text: #10203a; --muted: #5b6b82; --primary: #2563eb; --primary-strong: #1d4ed8; }
+  body.dark { --bg: #0b1220; --card: #111a2e; --item: #16223a; --border: #26344d; --text: #e2e8f0; --muted: #94a3b8; --primary: #60a5fa; --primary-strong: #3b82f6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  .card { position: relative; max-width: 960px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 24px; padding: 28px; box-shadow: 0 20px 40px rgba(15, 23, 42, .08); }
+  .theme { position: absolute; top: 24px; right: 24px; min-height: 38px; padding: 8px 14px; border: 0; border-radius: 12px; background: var(--primary); color: #fff; font-weight: 700; cursor: pointer; }
+  h1 { margin: 0 0 8px; text-align: center; color: var(--primary); font-size: 28px; font-weight: 800; }
+  .hint { margin: 0 auto 18px; max-width: 640px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  form { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  input { width: min(100%, 420px); padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--item); color: var(--text);
+    font: 16px ui-monospace, Consolas, monospace; letter-spacing: .5px; text-transform: uppercase; }
+  button.btn { padding: 10px 18px; border: 0; border-radius: 12px; background: var(--primary); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
+  button.btn:hover, .theme:hover { background: var(--primary-strong); }
+  button.sec { background: var(--item); color: var(--text); border: 1px solid var(--border); }
+  button.sec:hover { background: var(--border); }
+  .status { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 18px; min-height: 1.2em; }
+  .res { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 4px 12px rgba(15, 23, 42, .05); }
+  .loc { font: 800 20px ui-monospace, Consolas, monospace; letter-spacing: 1px; margin-bottom: 10px; }
+  .size { font: 600 13px system-ui, sans-serif; letter-spacing: 0; color: var(--muted); margin-left: 10px; }
+  .grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+  .item { background: var(--item); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; }
+  .item strong { display: block; color: var(--primary); font-size: 13px; margin-bottom: 4px; }
+  .item span { display: block; font-weight: 600; word-break: break-word; }
+  .multi { display: block; font-size: 12px; color: #b45309; margin-top: 2px; }
+  .muted { color: var(--muted); font-weight: 500; }
+  .note { margin-top: 10px; font-size: 12px; color: #15803d; } body.dark .note { color: #4ade80; }
+  .err { color: #dc2626; font-weight: 600; }
+  .foot { margin-top: 18px; text-align: center; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .card { padding: 18px; } .theme { position: static; display: block; margin: 0 0 14px auto; } }
+</style>
+</head>
+<body>
+<div class="card">
+  <button class="theme" id="theme" type="button">Dark</button>
+  <h1>Maidenhead locator → DXCC, CQ, ITU</h1>
+  <p class="hint">Enter one or more 2, 4, 6, 8 or 10 character Maidenhead locators (e.g. JN97, JN97KM, JN97KM45AB).
+    The DXCC entity, CQ zone and ITU zone of the square are shown; if it lies on a border, all of them.</p>
+  <form id="form" autocomplete="off">
+    <input id="inp" type="text" value="JN97KM45AB GF37LF55LL JN97" placeholder="JN97KM45AB" spellcheck="false" aria-label="Locators">
+    <button class="btn" type="submit">Search</button>
+    <button class="btn sec" type="button" id="clr">Clear</button>
+  </form>
+  <div class="status" id="st">Loading the data…</div>
+  <div id="out"></div>
+  <div class="foot">Data © OpenStreetMap contributors, ODbL 1.0. Everything runs in the browser; the large 10-character files
+    are read in small pieces (HTTP Range), never downloaded whole.<br>Serve the folder over http (e.g. <code>python -m http.server</code>):
+    browsers do not let a page read local files.</div>
+</div>
+<script src="js/qra6rle.js"></script>
+<script src="js/qrafine10.js"></script>
+<script src="js/qra10.js"></script>
+<script>
+'use strict';
+let Q = null, NAMES = {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function size(l) {   // the width and height of the square
+  let lat = -90 + (l.charCodeAt(1) - 65) * 10, dw = 20, dh = 10;
+  if (l.length >= 4) { dw = 2; dh = 1; lat += +l[3]; }
+  if (l.length >= 6) { dw /= 24; dh /= 24; lat += (l.charCodeAt(5) - 65) * dh; }
+  if (l.length >= 8) { dw /= 10; dh /= 10; lat += +l[7] * dh; }
+  if (l.length >= 10) { dw /= 24; dh /= 24; lat += (l.charCodeAt(9) - 65) * dh; }
+  const w = dw * 111.32 * Math.cos((lat + dh / 2) * Math.PI / 180), h = dh * 111.32;
+  const f = v => v >= 10 ? Math.round(v) + ' km' : v >= 1 ? v.toFixed(1) + ' km' : Math.round(v * 1000) + ' m';
+  return 'approx. ' + f(w) + ' × ' + f(h);
+}
+function fmt(codes, f, empty) {
+  if (!codes.length) return '<span class="muted">' + empty + '</span>';
+  return codes.map(c => esc(f(c))).join('<br>') + (codes.length > 1 ? '<span class="multi">on the border</span>' : '');
+}
+async function run() {
+  if (!Q) return;
+  const locs = $('inp').value.toUpperCase().split(/[\s,;]+/).filter(Boolean).slice(0, 100);
+  const out = $('out'); out.innerHTML = '';
+  const t0 = performance.now();
+  for (const l of locs) {
+    const div = document.createElement('div'); div.className = 'res'; out.appendChild(div);
+    if (!Qra10.valid(l)) { div.innerHTML = '<div class="loc">' + esc(l) + '</div><div class="err">Invalid locator: 2, 4, 6, 8 or 10 characters, e.g. JN, JN97, JN97KM, JN97KM45, JN97KM45AB</div>'; continue; }
+    const [d, cq, itu] = await Promise.all(Q.map(q => q.lookup(l)));
+    div.innerHTML = '<div class="loc">' + l + '<span class="size">' + size(l) + '</span></div><div class="grid">' +
+      '<div class="item"><strong>DXCC entity</strong><span>' + fmt(d, c => (NAMES[c] || '?') + ' (' + c + ')', l.length <= 4 ? 'sea only' : 'not on land') + '</span></div>' +
+      '<div class="item"><strong>CQ zone</strong><span>' + fmt(cq, String, '–') + '</span></div>' +
+      '<div class="item"><strong>ITU zone</strong><span>' + fmt(itu, String, '–') + '</span></div></div>' +
+      ((d.fine || cq.fine || itu.fine) ? '<div class="note">Border or coast square: answered from the 10-character data.</div>' : '');
+  }
+  $('st').textContent = locs.length + (locs.length === 1 ? ' locator, ' : ' locators, ') + Math.round(performance.now() - t0) + ' ms';
+}
+if (localStorage.getItem('theme') === 'dark') { document.body.classList.add('dark'); $('theme').textContent = 'Light'; }
+$('theme').addEventListener('click', () => { const dk = document.body.classList.toggle('dark'); localStorage.setItem('theme', dk ? 'dark' : 'light'); $('theme').textContent = dk ? 'Light' : 'Dark'; });
+$('form').addEventListener('submit', e => { e.preventDefault(); run(); });
+$('clr').addEventListener('click', () => { $('inp').value = ''; $('out').innerHTML = ''; $('inp').focus(); });
+(async () => {
+  try {
+    Q = await Promise.all(['qra', 'cq', 'itu'].map(k => Qra10.load('data/' + k + '_osm.bin', 'data/' + k + '_osm_fine10.bin')));
+    NAMES = await (await fetch('data/dxcc_names.json')).json();
+    $('st').textContent = 'Ready.';
+    run();
+  } catch (e) { $('st').innerHTML = '<span class="err">The data could not be loaded: ' + esc(e.message) + '</span>'; }
+})();
+</script>
+</body>
+</html>
